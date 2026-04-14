@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OptiLog-MP Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f2f5; color: #1a1a1a; font-size: 14px; }
+    .page { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .topbar-title { font-size: 18px; font-weight: 600; }
+    .topbar-badge { font-size: 11px; background: #E6F1FB; color: #0C447C; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
+    
+    /* YENİ EKLENEN: Kontrol Paneli CSS */
+    .control-panel { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 20px; }
+    .input-group { flex: 1; min-width: 150px; }
+    .input-group label { display: block; font-size: 11px; color: #888; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+    .input-group input { width: 100%; padding: 10px 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; transition: 0.2s; }
+    .input-group input:focus { border-color: #378ADD; box-shadow: 0 0 0 3px rgba(55,138,221,0.1); }
+    #btnRun { background: #378ADD; color: white; border: none; padding: 11px 24px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; transition: 0.3s; opacity: 0.5; }
+    #btnRun:hover:not(:disabled) { background: #2868A6; transform: translateY(-1px); }
+    
+    /* YENİ EKLENEN: Yükleniyor Ekranı (Popup Overlay) */
+    #loadingOverlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 255, 255, 0.85); z-index: 9999; flex-direction: column; justify-content: center; align-items: center; backdrop-filter: blur(4px); }
+    .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #378ADD; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; margin-bottom: 16px; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .mc { background: #fff; border: 0.5px solid #e0e0e0; border-radius: 10px; padding: 14px 16px; }
+    .mc-label { font-size: 11px; color: #888; margin-bottom: 4px; letter-spacing: .02em; }
+    .mc-value { font-size: 22px; font-weight: 600; line-height: 1.2; }
+    .mc-sub { font-size: 11px; color: #aaa; margin-top: 2px; }
+    .mc-blue .mc-value { color: #185FA5; }
+    .mc-green .mc-value { color: #1D9E75; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .card { background: #fff; border: 0.5px solid #e0e0e0; border-radius: 10px; padding: 16px; }
+    .card-title { font-size: 11px; font-weight: 600; color: #999; margin-bottom: 12px; text-transform: uppercase; letter-spacing: .06em; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: #999; font-weight: 500; font-size: 11px; padding: 6px 8px; border-bottom: 0.5px solid #eee; }
+    td { padding: 8px 8px; border-bottom: 0.5px solid #f5f5f5; }
+    tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 500; }
+    .pill-blue { background: #E6F1FB; color: #0C447C; }
+    .pill-green { background: #EAF3DE; color: #27500A; }
+    .bar-wrap { display: flex; align-items: center; gap: 6px; }
+    .bar-bg { background: #f0f2f5; border-radius: 3px; height: 7px; width: 70px; }
+    .bar-fill { height: 7px; border-radius: 3px; background: #378ADD; }
+    .route-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+    .rnode { background: #E6F1FB; color: #0C447C; border-radius: 5px; padding: 3px 8px; font-size: 12px; font-weight: 600; }
+    .rnode.start { background: #EAF3DE; color: #27500A; }
+    .rarr { color: #ccc; font-size: 11px; }
+    .legend { display: flex; gap: 14px; margin-top: 10px; font-size: 11px; color: #888; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 3px; }
+    .error { color: #E24B4A; padding: 8px; font-size: 13px; }
+    @media (max-width: 600px) { .metrics { grid-template-columns: repeat(2, 1fr); } .row2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<!-- YÜKLENİYOR POPUP -->
+<div id="loadingOverlay">
+    <div class="spinner"></div>
+    <h2 style="color:#0C447C; margin-bottom:8px; font-size:24px; font-weight:600;">C++ Motoru Çalışıyor...</h2>
+    <p style="color:#666; font-size:14px;">Lütfen sayfayı terk etmeyin, veriler analiz ediliyor.</p>
+</div>
+
+<div class="page">
+  <div class="topbar">
+    <div class="topbar-title">OptiLog-MP — Rota Optimizasyon Paneli</div>
+    <span class="topbar-badge" id="topbadge">Yükleniyor...</span>
+  </div>
+
+  <!-- YENİ EKLENEN: KONTROL PANELİ -->
+  <div class="card control-panel">
+      <div class="input-group">
+          <label>Şehir Sayısı</label>
+          <input type="number" id="inpCities" placeholder="Örn: 15" min="5" max="30">
+      </div>
+      <div class="input-group">
+          <label>Deneme Sayısı (Kombinasyon)</label>
+          <input type="number" id="inpIter" placeholder="Örn: 5000000" min="1000">
+      </div>
+      <div>
+          <button id="btnRun" disabled>Simülasyonu Başlat 🚀</button>
+      </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 12px; background: #f0f7ff; border-left: 4px solid #378ADD;">
+    <div class="card-title" style="color: #185FA5;">🤖 Lojistik Yapay Zeka (Google Gemma 2) Analiz Raporu</div>
+    <div id="aiReport" style="font-size: 14px; color: #444; line-height: 1.6; font-style: italic;">
+      Sistem verileri bekleniyor...
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="mc mc-blue">
+      <div class="mc-label">En iyi mesafe</div>
+      <div class="mc-value" id="m-dist">—</div>
+      <div class="mc-sub">km</div>
+    </div>
+    <div class="mc mc-green">
+      <div class="mc-label">En yüksek hızlanma</div>
+      <div class="mc-value" id="m-speed">—</div>
+      <div class="mc-sub" id="m-speed-sub">—</div>
+    </div>
+    <div class="mc">
+      <div class="mc-label">Seri çalışma süresi</div>
+      <div class="mc-value" id="m-time">—</div>
+      <div class="mc-sub">saniye</div>
+    </div>
+    <div class="mc">
+      <div class="mc-label">Toplam durak</div>
+      <div class="mc-value" id="m-stops">—</div>
+      <div class="mc-sub">başlangıç dahil</div>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <div class="card-title">Hızlanma oranı (speedup)</div>
+      <div style="position:relative;height:180px">
+        <canvas id="speedupChart"></canvas>
+      </div>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#378ADD"></span>Gerçek speedup</span>
+        <span><span class="legend-dot" style="background:#E24B4A"></span>İdeal (lineer)</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Çalışma süresi karşılaştırması</div>
+      <div style="position:relative;height:180px">
+        <canvas id="timeChart"></canvas>
+      </div>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#1D9E75"></span>Süre (saniye)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="row2" style="margin-bottom:12px">
+    <div class="card">
+      <div class="card-title">Rota haritası</div>
+      <canvas id="mapCanvas" style="width:100%;border-radius:6px;display:block"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-title">Performans tablosu</div>
+      <table>
+        <thead><tr><th>Tip</th><th>Thread</th><th>Süre (s)</th><th>Mesafe</th><th>Speedup</th></tr></thead>
+        <tbody id="ptable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">En iyi rota</div>
+    <div class="route-row" id="routerow"></div>
+    <div style="margin-top:10px;font-size:12px;color:#aaa" id="routeinfo"></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
